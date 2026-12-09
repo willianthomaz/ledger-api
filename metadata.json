@@ -1,0 +1,5 @@
+{
+  "name": "NorthBridge Ledger Service",
+  "description": "Financial ledger service and operational console for account registration, integer-cent credit and debit entries, deterministic balance calculation, idempotent transactions, and audit statements.",
+  "requestFramePermissions": []
+}
