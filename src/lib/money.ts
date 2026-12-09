@@ -1,33 +1,50 @@
+import type { AccountStatus, AccountType, CurrencyCode, OutboxEventType } from '../types/ledger.ts';
+
 /**
- * Strict integer minor-unit (cents) monetary utilities.
- * Financial values never use floating-point arithmetic.
+ * Utilitários monetários estritamente em unidades menores inteiras (centavos).
+ * Valores financeiros nunca utilizam aritmética de ponto flutuante (IEEE-754).
  */
 
-const DECIMAL_PATTERN = /^\s*\$?\s*(\d{1,12})(?:\.(\d{1,2}))?\s*$/;
-
 /**
- * Parses a decimal USD string (e.g. "1250.50" or "42") into exact integer cents
- * without converting through IEEE-754 floating-point multiplication.
+ * Converte string monetária em pt-BR ("1.250,50" ou "1250,50") ou padrão internacional ("1250.50")
+ * para centavos inteiros exatos sem multiplicação em ponto flutuante.
  */
 export function parseDecimalToCents(raw: string): number | null {
-  const cleaned = raw.replace(/,/g, '').trim();
+  const cleaned = raw.replace(/R\$|\$|\s/g, '').trim();
   if (!cleaned) return null;
 
-  const match = DECIMAL_PATTERN.exec(cleaned);
+  let normalized = cleaned;
+  const hasComma = normalized.includes(',');
+  const hasDot = normalized.includes('.');
+
+  if (hasComma && hasDot) {
+    // Decide qual é o separador decimal pela última ocorrência
+    if (normalized.lastIndexOf(',') > normalized.lastIndexOf('.')) {
+      // Formato pt-BR: 1.250,50
+      normalized = normalized.replace(/\./g, '').replace(',', '.');
+    } else {
+      // Formato US: 1,250.50
+      normalized = normalized.replace(/,/g, '');
+    }
+  } else if (hasComma) {
+    // 1250,50 -> 1250.50
+    normalized = normalized.replace(',', '.');
+  }
+
+  const match = /^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(normalized);
   if (!match) return null;
 
   const wholePart = match[1];
-  const fractionalRaw = match[2] ?? '';
-  const fractionalPadded = fractionalRaw.padEnd(2, '0');
+  const fractionalPadded = (match[2] ?? '').padEnd(2, '0');
 
-  const dollars = Number.parseInt(wholePart, 10);
-  const cents = Number.parseInt(fractionalPadded, 10);
+  const majorUnits = Number.parseInt(wholePart, 10);
+  const minorUnits = Number.parseInt(fractionalPadded, 10);
 
-  if (!Number.isSafeInteger(dollars) || !Number.isSafeInteger(cents)) {
+  if (!Number.isSafeInteger(majorUnits) || !Number.isSafeInteger(minorUnits)) {
     return null;
   }
 
-  const totalCents = dollars * 100 + cents;
+  const totalCents = majorUnits * 100 + minorUnits;
   if (!Number.isSafeInteger(totalCents) || totalCents <= 0) {
     return null;
   }
@@ -36,35 +53,37 @@ export function parseDecimalToCents(raw: string): number | null {
 }
 
 /**
- * Formats integer cents as USD currency using pure integer division and remainder.
+ * Formata centavos inteiros em pt-BR usando exclusivamente divisão inteira e resto.
  */
 export function formatCents(
   amountCents: number,
+  currency: CurrencyCode = 'BRL',
   options?: { signed?: boolean; showCurrencyCode?: boolean }
 ): string {
   const safe = Number.isSafeInteger(amountCents) ? amountCents : 0;
   const isNegative = safe < 0;
   const abs = Math.abs(safe);
 
-  const wholeDollars = Math.trunc(abs / 100);
-  const remainderCents = abs % 100;
+  const whole = Math.trunc(abs / 100);
+  const cents = abs % 100;
 
-  const wholeFormatted = wholeDollars.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const centsFormatted = remainderCents.toString().padStart(2, '0');
+  const wholeFormatted = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const centsFormatted = cents.toString().padStart(2, '0');
 
   const sign = isNegative ? '-' : options?.signed && safe > 0 ? '+' : '';
-  const suffix = options?.showCurrencyCode ? ' USD' : '';
+  const symbol = currency === 'BRL' ? 'R$ ' : 'US$ ';
+  const suffix = options?.showCurrencyCode ? ` ${currency}` : '';
 
-  return `${sign}$${wholeFormatted}.${centsFormatted}${suffix}`;
+  return `${sign}${symbol}${wholeFormatted},${centsFormatted}${suffix}`;
 }
 
 export function formatTimestamp(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat('en-US', {
-    year: 'numeric',
-    month: 'short',
+  return new Intl.DateTimeFormat('pt-BR', {
     day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -72,16 +91,46 @@ export function formatTimestamp(iso: string): string {
   }).format(date);
 }
 
-export function formatAccountType(type: string): string {
+export function formatAccountType(type: AccountType | string): string {
   switch (type) {
     case 'OPERATING':
-      return 'Operating';
+      return 'Operacional';
     case 'SETTLEMENT':
-      return 'Settlement';
+      return 'Liquidação';
     case 'ESCROW':
-      return 'Escrow';
+      return 'Custódia (Escrow)';
     case 'FEE_REVENUE':
-      return 'Fee Revenue';
+      return 'Receita de Tarifas';
+    default:
+      return type;
+  }
+}
+
+export function formatAccountStatus(status: AccountStatus | string): string {
+  switch (status) {
+    case 'ACTIVE':
+      return 'Ativa';
+    case 'FROZEN':
+      return 'Congelada';
+    case 'CLOSED':
+      return 'Encerrada';
+    default:
+      return status;
+  }
+}
+
+export function formatOutboxEventType(type: OutboxEventType | string): string {
+  switch (type) {
+    case 'account.created':
+      return 'Conta cadastrada';
+    case 'account.status_changed':
+      return 'Status da conta alterado';
+    case 'transaction.posted':
+      return 'Lançamento registrado';
+    case 'transfer.completed':
+      return 'Transferência concluída';
+    case 'transaction.reversed':
+      return 'Estorno registrado';
     default:
       return type;
   }

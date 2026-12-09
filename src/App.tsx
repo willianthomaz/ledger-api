@@ -6,26 +6,34 @@ import {
   LayoutDashboard,
   Menu,
   RotateCcw,
+  ShieldCheck,
   Terminal,
   X,
 } from 'lucide-react';
 import { AccountsView } from './components/AccountsView.tsx';
 import { ApiSandboxView } from './components/ApiSandboxView.tsx';
+import { AuditView } from './components/AuditView.tsx';
 import { DocsView } from './components/DocsView.tsx';
-import { PostTransactionModal, RegisterAccountModal } from './components/Modals.tsx';
+import {
+  PostTransactionModal,
+  RegisterAccountModal,
+  ReverseTransactionModal,
+  TransferModal,
+} from './components/Modals.tsx';
 import { OverviewView } from './components/OverviewView.tsx';
 import { TransactionsView } from './components/TransactionsView.tsx';
 import { ApiClientError, ledgerApi } from './lib/api.ts';
-import type { OverviewMetrics } from './types/ledger.ts';
+import type { LedgerTransaction, OverviewMetrics } from './types/ledger.ts';
 
-type NavTab = 'overview' | 'accounts' | 'transactions' | 'sandbox' | 'docs';
+type NavTab = 'overview' | 'accounts' | 'transactions' | 'audit' | 'sandbox' | 'docs';
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof LayoutDashboard }> = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'accounts', label: 'Accounts & Statements', icon: Building2 },
-  { id: 'transactions', label: 'Ledger Journal', icon: ArrowLeftRight },
-  { id: 'sandbox', label: 'API Sandbox', icon: Terminal },
-  { id: 'docs', label: 'Docs & ADRs', icon: BookOpen },
+  { id: 'overview', label: 'Visão Geral', icon: LayoutDashboard },
+  { id: 'accounts', label: 'Contas e Extratos', icon: Building2 },
+  { id: 'transactions', label: 'Livro-Razão', icon: ArrowLeftRight },
+  { id: 'audit', label: 'Auditoria e Eventos', icon: ShieldCheck },
+  { id: 'sandbox', label: 'API e OpenAPI 3.1', icon: Terminal },
+  { id: 'docs', label: 'Documentação e ADRs', icon: BookOpen },
 ];
 
 export function App() {
@@ -39,6 +47,8 @@ export function App() {
 
   const [newAccountOpen, setNewAccountOpen] = useState(false);
   const [newTransactionOpen, setNewTransactionOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [reversingTx, setReversingTx] = useState<LedgerTransaction | null>(null);
   const [transactionAccountId, setTransactionAccountId] = useState<string | undefined>(undefined);
   const [resetting, setResetting] = useState(false);
 
@@ -50,7 +60,9 @@ export function App() {
       setOverview(data);
       setRefreshToken((n) => n + 1);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to reach ledger API.');
+      setError(
+        err instanceof ApiClientError ? err.message : 'Não foi possível conectar à API do livro-razão.'
+      );
     } finally {
       setLoading(false);
     }
@@ -78,7 +90,7 @@ export function App() {
       setOverview(res.overview);
       setRefreshToken((n) => n + 1);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to reset ledger data.');
+      setError(err instanceof ApiClientError ? err.message : 'Falha ao restaurar os dados iniciais.');
     } finally {
       setResetting(false);
     }
@@ -89,7 +101,7 @@ export function App() {
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
-      {/* Mobile Sidebar Backdrop */}
+      {/* Fundo Mobile */}
       {mobileMenuOpen && (
         <div
           className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden"
@@ -98,7 +110,7 @@ export function App() {
         />
       )}
 
-      {/* Left Sidebar Navigation */}
+      {/* Barra Lateral de Navegação */}
       <aside
         className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform duration-150 lg:static lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
@@ -118,14 +130,14 @@ export function App() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
-            aria-label="Close navigation"
+            aria-label="Fechar menu"
             className="rounded p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3" aria-label="Primary navigation">
+        <nav className="flex-1 space-y-1 p-3" aria-label="Navegação principal">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = item.id === activeTab;
@@ -152,33 +164,32 @@ export function App() {
 
         <div className="border-t border-slate-200 p-4">
           <p className="text-xs font-medium text-slate-700">NorthBridge Financial</p>
-          <p className="mt-0.5 text-xs text-slate-500">Payments Platform · USD Cents</p>
+          <p className="mt-0.5 text-xs text-slate-500">API v1 · BRL e USD em centavos</p>
           <button
             type="button"
-            onClick={handleResetDemo}
+            onClick={() => void handleResetDemo()}
             disabled={resetting}
             className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 whitespace-nowrap"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            {resetting ? 'Resetting Ledger...' : 'Reset Sample Ledger'}
+            {resetting ? 'Restaurando...' : 'Restaurar Dados Iniciais'}
           </button>
         </div>
       </aside>
 
-      {/* Main Content Area */}
+      {/* Conteúdo Principal */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Bar: Breadcrumb left, 1 primary action right */}
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation menu"
+              aria-label="Abrir menu de navegação"
               className="rounded-md p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 lg:hidden"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
-            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
+            <nav aria-label="Caminho atual" className="flex min-w-0 items-center gap-2 text-sm">
               <span className="hidden text-slate-400 sm:inline whitespace-nowrap">NorthBridge</span>
               <span className="hidden text-slate-300 sm:inline" aria-hidden="true">
                 /
@@ -187,13 +198,20 @@ export function App() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setTransferOpen(true)}
+              className="hidden rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 sm:inline-flex whitespace-nowrap shrink-0"
+            >
+              Transferir
+            </button>
             <button
               type="button"
               onClick={() => handleOpenNewTransaction(selectedAccountId ?? undefined)}
-              className="rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 whitespace-nowrap shrink-0"
+              className="rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 whitespace-nowrap shrink-0"
             >
-              Post Entry
+              Novo Lançamento
             </button>
           </div>
         </header>
@@ -207,7 +225,7 @@ export function App() {
                 onClick={() => void loadOverview()}
                 className="font-medium underline whitespace-nowrap"
               >
-                Retry
+                Tentar novamente
               </button>
             </div>
           )}
@@ -218,8 +236,10 @@ export function App() {
               loading={loading}
               onSelectAccount={handleSelectAccount}
               onNavigateTransactions={() => setActiveTab('transactions')}
+              onNavigateAudit={() => setActiveTab('audit')}
               onOpenNewAccount={() => setNewAccountOpen(true)}
               onOpenNewTransaction={handleOpenNewTransaction}
+              onOpenTransfer={() => setTransferOpen(true)}
             />
           )}
 
@@ -241,8 +261,12 @@ export function App() {
               refreshToken={refreshToken}
               onSelectAccount={handleSelectAccount}
               onOpenNewTransaction={handleOpenNewTransaction}
+              onOpenTransfer={() => setTransferOpen(true)}
+              onRequestReverse={(tx) => setReversingTx(tx)}
             />
           )}
+
+          {activeTab === 'audit' && <AuditView refreshToken={refreshToken} />}
 
           {activeTab === 'sandbox' && (
             <ApiSandboxView accounts={accounts} onRefreshAll={loadOverview} />
@@ -252,7 +276,7 @@ export function App() {
         </main>
       </div>
 
-      {/* Modals */}
+      {/* Modais */}
       <RegisterAccountModal
         open={newAccountOpen}
         onClose={() => setNewAccountOpen(false)}
@@ -268,6 +292,23 @@ export function App() {
         initialAccountId={transactionAccountId}
         onClose={() => setNewTransactionOpen(false)}
         onPosted={async () => {
+          await loadOverview();
+        }}
+      />
+
+      <TransferModal
+        open={transferOpen}
+        accounts={accounts}
+        onClose={() => setTransferOpen(false)}
+        onTransferred={async () => {
+          await loadOverview();
+        }}
+      />
+
+      <ReverseTransactionModal
+        transaction={reversingTx}
+        onClose={() => setReversingTx(null)}
+        onReversed={async () => {
           await loadOverview();
         }}
       />

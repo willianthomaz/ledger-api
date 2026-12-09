@@ -43,7 +43,6 @@ function MarkdownDocument({ content }: { content: string }) {
       continue;
     }
 
-    // Code block
     if (line.trim().startsWith('```')) {
       const codeLines: string[] = [];
       i += 1;
@@ -63,13 +62,12 @@ function MarkdownDocument({ content }: { content: string }) {
       continue;
     }
 
-    // Markdown table
     if (line.trim().startsWith('|') && i + 1 < lines.length && lines[i + 1].trim().startsWith('|')) {
       const headerCells = line
         .split('|')
         .map((c) => c.trim())
         .filter(Boolean);
-      i += 2; // skip header + separator
+      i += 2;
       const rows: string[][] = [];
       while (i < lines.length && lines[i].trim().startsWith('|')) {
         rows.push(
@@ -109,7 +107,6 @@ function MarkdownDocument({ content }: { content: string }) {
       continue;
     }
 
-    // Headings
     if (line.startsWith('### ')) {
       blocks.push(
         <h3 key={`h3-${i}`} className="pt-2 text-sm font-semibold text-slate-900">
@@ -121,7 +118,10 @@ function MarkdownDocument({ content }: { content: string }) {
     }
     if (line.startsWith('## ')) {
       blocks.push(
-        <h2 key={`h2-${i}`} className="border-b border-slate-200 pt-4 pb-1.5 text-base font-semibold text-slate-900">
+        <h2
+          key={`h2-${i}`}
+          className="border-b border-slate-200 pt-4 pb-1.5 text-base font-semibold text-slate-900"
+        >
           {renderInlineFormatting(line.slice(3))}
         </h2>
       );
@@ -138,7 +138,6 @@ function MarkdownDocument({ content }: { content: string }) {
       continue;
     }
 
-    // Unordered list
     if (line.trim().startsWith('- ')) {
       const items: string[] = [];
       while (i < lines.length && lines[i].trim().startsWith('- ')) {
@@ -155,7 +154,6 @@ function MarkdownDocument({ content }: { content: string }) {
       continue;
     }
 
-    // Ordered list
     if (/^\d+\.\s+/.test(line.trim())) {
       const items: string[] = [];
       while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
@@ -172,7 +170,6 @@ function MarkdownDocument({ content }: { content: string }) {
       continue;
     }
 
-    // Paragraph
     blocks.push(
       <p key={`p-${i}`} className="max-w-[72ch] text-sm leading-relaxed text-slate-700">
         {renderInlineFormatting(line)}
@@ -202,7 +199,11 @@ export function DocsView() {
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof ApiClientError ? err.message : 'Unable to load repository documents.');
+          setError(
+            err instanceof ApiClientError
+              ? err.message
+              : 'Não foi possível carregar os documentos do repositório.'
+          );
         }
       })
       .finally(() => {
@@ -220,9 +221,9 @@ export function DocsView() {
     <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
       <section className="overflow-hidden rounded-lg border border-slate-200 bg-white xl:col-span-4">
         <div className="border-b border-slate-200 px-5 py-4">
-          <h2 className="text-sm font-semibold text-slate-900">Repository Documentation</h2>
+          <h2 className="text-sm font-semibold text-slate-900">Documentação do Repositório</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Served live from the project&apos;s Markdown specifications and ADRs.
+            Especificações e registros de decisão arquitetural (ADRs) lidos diretamente do projeto.
           </p>
         </div>
 
@@ -278,7 +279,7 @@ export function DocsView() {
           </div>
         ) : (
           <div className="px-6 py-14 text-center text-sm text-slate-500">
-            No documentation files found in the workspace.
+            Nenhum arquivo de documentação encontrado no projeto.
           </div>
         )}
       </section>

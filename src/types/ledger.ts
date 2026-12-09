@@ -1,10 +1,17 @@
 export type AccountType = 'OPERATING' | 'SETTLEMENT' | 'ESCROW' | 'FEE_REVENUE';
 
-export type AccountStatus = 'ACTIVE' | 'FROZEN';
+export type AccountStatus = 'ACTIVE' | 'FROZEN' | 'CLOSED';
 
 export type EntryType = 'CREDIT' | 'DEBIT';
 
-export type CurrencyCode = 'USD';
+export type CurrencyCode = 'BRL' | 'USD';
+
+export type OutboxEventType =
+  | 'account.created'
+  | 'account.status_changed'
+  | 'transaction.posted'
+  | 'transfer.completed'
+  | 'transaction.reversed';
 
 export interface LedgerAccount {
   id: string;
@@ -37,6 +44,7 @@ export interface AccountSummary extends LedgerAccount {
 export interface LedgerTransaction {
   id: string;
   sequenceNumber: number;
+  journalId?: string;
   accountId: string;
   accountName: string;
   type: EntryType;
@@ -46,6 +54,11 @@ export interface LedgerTransaction {
   description: string;
   reference: string;
   idempotencyKey: string;
+  correlationId: string;
+  reversedTransactionId?: string;
+  reversedByTransactionId?: string;
+  previousHash: string;
+  entryHash: string;
   createdAt: string;
 }
 
@@ -53,7 +66,7 @@ export interface CreateAccountRequest {
   holderName: string;
   externalReference: string;
   type: AccountType;
-  currency?: CurrencyCode;
+  currency: CurrencyCode;
 }
 
 export interface CreateTransactionRequest {
@@ -71,6 +84,48 @@ export interface CreateTransactionResponse {
   accountBalanceCents: number;
 }
 
+export interface CreateTransferRequest {
+  sourceAccountId: string;
+  destinationAccountId: string;
+  amountCents: number;
+  description: string;
+  reference?: string;
+  idempotencyKey?: string;
+}
+
+export interface CreateTransferResponse {
+  journalId: string;
+  currency: CurrencyCode;
+  amountCents: number;
+  debitTransaction: LedgerTransaction;
+  creditTransaction: LedgerTransaction;
+  sourceBalanceCents: number;
+  destinationBalanceCents: number;
+  replayed: boolean;
+}
+
+export interface ReverseTransactionRequest {
+  reason: string;
+  idempotencyKey?: string;
+}
+
+export interface ReverseTransactionResponse {
+  originalTransaction: LedgerTransaction;
+  reversalTransaction: LedgerTransaction;
+  accountBalanceCents: number;
+  replayed: boolean;
+}
+
+export interface PaginatedTransactionsResponse {
+  data: LedgerTransaction[];
+  pagination: {
+    limit: number;
+    nextCursor: string | null;
+    hasMore: boolean;
+    totalCount: number;
+  };
+}
+
 export interface AccountStatementResponse {
   account: AccountSummary;
   entries: LedgerTransaction[];
@@ -81,15 +136,45 @@ export interface AccountStatementResponse {
   generatedAt: string;
 }
 
-export interface OverviewMetrics {
-  totalLedgerBalanceCents: number;
+export interface CurrencyTotals {
+  currency: CurrencyCode;
+  totalBalanceCents: number;
   totalCreditsCents: number;
   totalDebitsCents: number;
   accountCount: number;
+}
+
+export interface IntegrityReport {
+  valid: boolean;
+  checkedEntries: number;
+  checkedAccounts: number;
+  lastHash: string;
+  discrepancies: string[];
+  verifiedAt: string;
+}
+
+export interface OutboxEvent {
+  id: string;
+  type: OutboxEventType;
+  aggregateId: string;
+  correlationId: string;
+  occurredAt: string;
+  hmacSignature: string;
+  payload: Record<string, unknown>;
+}
+
+export interface OverviewMetrics {
+  currencyTotals: CurrencyTotals[];
+  accountCount: number;
   activeAccountCount: number;
   frozenAccountCount: number;
+  closedAccountCount: number;
   transactionCount: number;
+  transferCount: number;
+  reversalCount: number;
   idempotencyKeysRecorded: number;
+  outboxEventCount: number;
+  integrity: IntegrityReport;
   accounts: AccountSummary[];
   recentTransactions: LedgerTransaction[];
 }
@@ -99,16 +184,21 @@ export interface FieldError {
   message: string;
 }
 
-export interface StandardApiError {
-  error: {
-    code: string;
-    message: string;
-    status: number;
-    fieldErrors?: FieldError[];
-    details?: Record<string, unknown>;
-    timestamp: string;
-    requestId: string;
-  };
+/**
+ * RFC 9457 Problem Details for HTTP APIs (application/problem+json)
+ */
+export interface ProblemDetails {
+  type: string;
+  title: string;
+  status: number;
+  code: string;
+  detail: string;
+  instance: string;
+  requestId: string;
+  correlationId: string;
+  timestamp: string;
+  errors?: FieldError[];
+  details?: Record<string, unknown>;
 }
 
 export interface RepoDoc {
